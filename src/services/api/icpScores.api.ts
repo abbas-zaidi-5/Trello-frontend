@@ -19,9 +19,11 @@ class ICPScoresApi extends ApiService {
     return this.request<any>(`/api/icp-scores/${scoreId}`);
   }
 
-  async regenerateICPScore(scoreId: number) {
+  async regenerateICPScore(scoreId: number, productService?: string) {
+    const body = productService !== undefined ? { product_service: productService } : null;
     return this.request(`/api/icp-scores/${scoreId}/regenerate`, {
       method: 'PUT',
+      body: body ? JSON.stringify(body) : undefined,
     });
   }
 
@@ -36,6 +38,44 @@ class ICPScoresApi extends ApiService {
       method: 'POST',
       body: JSON.stringify({ companies }),
     });
+  }
+
+  async guestScoreCompany(data: {
+    target_company_name: string;
+    target_company_website?: string;
+    user_company_name?: string;
+    user_company_website?: string;
+    product_service?: string;
+  }) {
+    return this.request('/api/icp-scores/guest', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, false); // false = no auth required
+  }
+
+  async guestBulkScoreCompanies(data: {
+    companies: Array<{ company_name: string; company_website?: string }>;
+    user_company_name?: string;
+    user_company_website?: string;
+    product_service?: string;
+  }) {
+    return this.request('/api/icp-scores/guest/bulk', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, false); // false = no auth required
+  }
+
+  async guestRegenerateScore(data: {
+    target_company_name: string;
+    target_company_website?: string;
+    user_company_name?: string;
+    user_company_website?: string;
+    product_service?: string;
+  }) {
+    return this.request('/api/icp-scores/guest/regenerate', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }, false); // false = no auth required
   }
 }
 

@@ -2,18 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export const Landing: React.FC = () => {
-  const { user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [userCompany, setUserCompany] = useState<any>(null);
-  const [isFirstTime, setIsFirstTime] = useState(true);
   
   // User company fields (required initially)
   const [userCompanyName, setUserCompanyName] = useState('');
   const [userCompanyWebsite, setUserCompanyWebsite] = useState('');
+  const [productService, setProductService] = useState('');
   
   // Target company fields (required for scoring)
   const [targetCompanyName, setTargetCompanyName] = useState('');
@@ -23,48 +23,32 @@ export const Landing: React.FC = () => {
   const [setFields, setSetFields] = useState<{
     userCompanyName: boolean;
     userCompanyWebsite: boolean;
+    productService: boolean;
     targetCompanyName: boolean;
     targetCompanyWebsite: boolean;
   }>({
     userCompanyName: false,
     userCompanyWebsite: false,
+    productService: false,
     targetCompanyName: false,
     targetCompanyWebsite: false,
   });
 
   useEffect(() => {
-    loadUserCompany();
-  }, []);
-
-  const loadUserCompany = async () => {
-    try {
-      const company: any = await apiService.getUserCompany();
-      setUserCompany(company);
-      setIsFirstTime(false);
-      setUserCompanyName(company.company_name || '');
-      setUserCompanyWebsite(company.company_website || '');
-      
-      // Mark fields as set if they have values
-      setSetFields({
-        userCompanyName: !!company.company_name,
-        userCompanyWebsite: !!company.company_website,
-        targetCompanyName: false, // Target company is always new
-        targetCompanyWebsite: false,
-      });
-    } catch (err) {
-      // User company doesn't exist yet, first time user
-      setIsFirstTime(true);
+    // Redirect authenticated users to home page
+    if (isAuthenticated) {
+      navigate('/home');
     }
-  };
+  }, [isAuthenticated, navigate]);
 
   const handleSetField = async (fieldName: keyof typeof setFields) => {
-    // Save user company fields
-    if (fieldName === 'userCompanyName' || fieldName === 'userCompanyWebsite') {
+    // Save user company fields only if authenticated
+    if (isAuthenticated && (fieldName === 'userCompanyName' || fieldName === 'userCompanyWebsite' || fieldName === 'productService')) {
       try {
         await apiService.createOrUpdateUserCompany({
           company_name: userCompanyName.trim(),
           company_website: userCompanyWebsite.trim() || undefined,
-          product_service: undefined,
+          product_service: fieldName === 'productService' ? productService.trim() || undefined : undefined,
         });
       } catch (err) {
         console.error('Failed to save company info:', err);
@@ -99,21 +83,47 @@ export const Landing: React.FC = () => {
     setLoading(true);
 
     try {
-      // Save or update user company info (only name and website initially)
+      let score: any;
+      
+      if (isAuthenticated) {
+        // Save or update user company info
         await apiService.createOrUpdateUserCompany({
-        company_name: userCompanyName.trim(),
-        company_website: userCompanyWebsite.trim() || undefined,
-        product_service: undefined, // Don't set product/service initially
+          company_name: userCompanyName.trim(),
+          company_website: userCompanyWebsite.trim() || undefined,
+          product_service: productService.trim() || undefined,
         });
 
-      // Generate ICP score
-      const score: any = await apiService.createICPScore({
-        target_company_name: targetCompanyName.trim(),
-        target_company_website: targetCompanyWebsite.trim() || undefined,
-      });
+        // Generate ICP score (saved to DB)
+        score = await apiService.createICPScore({
+          target_company_name: targetCompanyName.trim(),
+          target_company_website: targetCompanyWebsite.trim() || undefined,
+        });
 
-      // Navigate to results page
-      navigate(`/results/${score.id}`);
+        // Navigate to results page
+        navigate(`/results/${score.id}`);
+      } else {
+        // Generate guest score (not saved to DB)
+        const guestRequest: {
+          target_company_name: string;
+          target_company_website?: string;
+          user_company_name?: string;
+          user_company_website?: string;
+          product_service?: string;
+        } = {
+          target_company_name: targetCompanyName.trim(),
+          target_company_website: targetCompanyWebsite.trim() || undefined,
+          user_company_name: userCompanyName.trim(),
+          user_company_website: userCompanyWebsite.trim() || undefined,
+          product_service: productService.trim() || undefined,
+        };
+        
+        score = await apiService.guestScoreCompany(guestRequest);
+
+        // For guest scores, store both result and request data in sessionStorage
+        sessionStorage.setItem('guestScoreResult', JSON.stringify(score));
+        sessionStorage.setItem('guestScoreRequest', JSON.stringify(guestRequest));
+        navigate('/results/guest');
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to generate ICP score');
     } finally {
@@ -122,7 +132,7 @@ export const Landing: React.FC = () => {
   };
 
   return (
-      <div className="max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto px-4 py-12">
       {/* Hero Section */}
       <div className="mb-12 text-center">
         <h1 className="text-4xl font-bold text-gray-900 mb-4">
@@ -226,6 +236,48 @@ export const Landing: React.FC = () => {
           )}
                   </div>
 
+        {/* Product/Service (Optional) */}
+        <div className="bg-gray-50 rounded-lg p-6">
+          <label className="text-sm font-medium text-gray-700 mb-4 block">
+            What solutions/products are you selling? (Optional)
+          </label>
+          {setFields.productService ? (
+            <div className="flex items-center justify-between">
+              <span className="text-lg font-bold text-gray-900">{productService}</span>
+              <button
+                type="button"
+                onClick={() => handleEditField('productService')}
+                className="text-gray-900 hover:text-gray-700"
+                title="Edit"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <textarea
+                value={productService}
+                onChange={(e) => setProductService(e.target.value)}
+                rows={3}
+                className="flex-1 px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 resize-none"
+                placeholder="e.g. HR management software, portfolio management tools, SaaS recruitment platform"
+              />
+              <button
+                type="button"
+                onClick={() => handleSetField('productService')}
+                className="w-10 h-10 bg-blue-600 text-white rounded-lg flex items-center justify-center hover:bg-blue-700 transition"
+                title="Set"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* The company I would like to research is... */}
         <div className="bg-gray-50 rounded-lg p-6">
           <label className="text-sm font-medium text-gray-700 mb-4 block">
@@ -327,8 +379,9 @@ export const Landing: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-            className="w-full bg-blue-600 text-white py-3 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="w-full bg-blue-600 text-white py-3 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
             >
+              {loading && <LoadingSpinner size="sm" className="text-white" />}
               {loading ? 'Generating ICP Score...' : 'Generate ICP Score'}
             </button>
         </div>

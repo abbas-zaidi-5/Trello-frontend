@@ -11,15 +11,17 @@ export class ApiService {
 
   protected async request<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    requireAuth: boolean = true
   ): Promise<T> {
     const url = `${API_BASE_URL}${endpoint}`;
+    const headers = requireAuth 
+      ? { ...this.getAuthHeaders(), ...options.headers }
+      : { 'Content-Type': 'application/json', ...options.headers };
+    
     const response = await fetch(url, {
       ...options,
-      headers: {
-        ...this.getAuthHeaders(),
-        ...options.headers,
-      },
+      headers,
     });
 
     if (!response.ok) {

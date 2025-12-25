@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 interface GuidanceRule {
   id: number;
@@ -10,7 +10,6 @@ interface GuidanceRule {
 }
 
 export const Refine: React.FC = () => {
-  const navigate = useNavigate();
   const [rules, setRules] = useState<GuidanceRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,7 +77,10 @@ export const Refine: React.FC = () => {
     return (
       <div className="max-w-5xl mx-auto">
         <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="text-gray-600">Loading...</div>
+          <div className="flex flex-col items-center justify-center gap-4">
+            <LoadingSpinner size="lg" className="text-blue-600" />
+            <div className="text-gray-600">Loading...</div>
+          </div>
         </div>
       </div>
     );

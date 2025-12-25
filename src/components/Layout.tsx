@@ -29,8 +29,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         <div className="px-6 py-4 border-b border-gray-200">
           <div className="flex items-center justify-between">
             {sidebarOpen && (
-              <Link to="/" className="text-lg font-semibold text-gray-900">
-                ICP Scoring
+              <Link to="/home" className="text-lg font-semibold text-gray-900">
+              Trello
               </Link>
             )}
             <button
@@ -47,9 +47,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {/* Navigation */}
         <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
                 <Link
-                  to="/"
+                  to="/home"
             className={`flex items-center px-3 py-2 rounded-lg text-sm font-medium transition ${
-              isActive('/')
+              isActive('/home')
                 ? 'bg-blue-50 text-blue-600'
                 : 'text-gray-700 hover:bg-gray-100'
             }`}
@@ -165,7 +165,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <h1 className="text-lg font-semibold text-gray-900">
-                {location.pathname === '/' && 'Home'}
+                {location.pathname === '/home' && 'Home'}
                 {location.pathname === '/company-details' && 'Company Details'}
                 {location.pathname === '/refine' && 'Scoring Rules'}
                 {location.pathname === '/case-studies' && 'Case Studies'}

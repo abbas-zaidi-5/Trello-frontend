@@ -104,18 +104,14 @@ export const ScoredCompanies: React.FC = () => {
     setError('');
 
     try {
-      // Update user company with product/service context
-      await apiService.createOrUpdateUserCompany({
-        company_name: userCompany?.company_name || '',
-        company_website: userCompany?.company_website || undefined,
-        product_service: productService.trim() || undefined,
-      });
+      // Regenerate score with new context (backend will update user company)
+      const regeneratedScore = await apiService.regenerateICPScore(
+        scoreId,
+        productService.trim() || undefined
+      ) as ICPScore;
       
       // Reload user company to get updated info
       await loadUserCompany();
-      
-      // Regenerate score with new context
-      const regeneratedScore = await apiService.regenerateICPScore(scoreId) as ICPScore;
       
       // Update the score in the list and re-sort by date
       setScores(prev => {
@@ -349,7 +345,12 @@ export const ScoredCompanies: React.FC = () => {
                     )}
                   </button>
                   <button
-                    onClick={() => navigate(`/results/${score.id}`)}
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      navigate(`/results/${score.id}`);
+                    }}
                     className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition"
                   >
                     View Details

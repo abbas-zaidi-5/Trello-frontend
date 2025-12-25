@@ -1,25 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import { RefineScoreModal } from '../components/RefineScoreModal';
+import { GuestRefineScoreModal } from '../components/GuestRefineScoreModal';
+import { Layout } from '../components/Layout';
+import { PublicLayout } from '../components/PublicLayout';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 interface ICPScore {
-  id: number;
+  id?: number;
   score: number;
   confidence: number;
   positive_factors: string[];
   negative_factors: string[];
   reasoning: string;
   ai_error?: string;
-  target_company: {
+  target_company?: {
     company_name: string;
     company_website?: string;
   };
+  target_company_name?: string;
+  target_company_website?: string;
 }
 
 export const Results: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const [score, setScore] = useState<ICPScore | null>(null);
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
@@ -27,22 +35,39 @@ export const Results: React.FC = () => {
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [userCompany, setUserCompany] = useState<any>(null);
   const [refining, setRefining] = useState(false);
+  const [isGuestScore, setIsGuestScore] = useState(false);
+  const [showGuestRefineModal, setShowGuestRefineModal] = useState(false);
+  const [guestScoreData, setGuestScoreData] = useState<{
+    target_company_name: string;
+    target_company_website?: string;
+    user_company_name?: string;
+    user_company_website?: string;
+    product_service?: string;
+  } | null>(null);
 
-  useEffect(() => {
-    if (id) {
-      loadScore(parseInt(id));
-      loadUserCompany();
-    }
-  }, [id]);
-  
-  const loadUserCompany = async () => {
+  const loadUserCompany = useCallback(async () => {
+    if (!isAuthenticated) return;
     try {
       const company: any = await apiService.getUserCompany();
       setUserCompany(company);
     } catch (err) {
       // User company doesn't exist yet
     }
-  };
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (id) {
+      if (id === 'guest') {
+        loadGuestScore();
+      } else {
+        setIsGuestScore(false);
+        loadScore(parseInt(id));
+        if (isAuthenticated) {
+          loadUserCompany();
+        }
+      }
+    }
+  }, [id, isAuthenticated, loadUserCompany]);
 
   const loadScore = async (scoreId: number) => {
     try {
@@ -55,16 +80,112 @@ export const Results: React.FC = () => {
     }
   };
 
-  const handleRegenerate = async () => {
-    if (!id || !score) return;
+  const loadGuestScore = () => {
+    try {
+      const guestScoreDataStr = sessionStorage.getItem('guestScoreResult');
+      if (guestScoreDataStr) {
+        const guestScore = JSON.parse(guestScoreDataStr);
+        // Store the original request data for regeneration
+        const originalData = sessionStorage.getItem('guestScoreRequest');
+        if (originalData) {
+          setGuestScoreData(JSON.parse(originalData));
+        } else {
+          // Fallback: try to reconstruct from score data (won't have product_service)
+          setGuestScoreData({
+            target_company_name: guestScore.target_company_name,
+            target_company_website: guestScore.target_company_website,
+          });
+        }
+        // Transform guest score to match ICPScore interface
+        setScore({
+          score: guestScore.score,
+          confidence: guestScore.confidence,
+          positive_factors: guestScore.positive_factors || [],
+          negative_factors: guestScore.negative_factors || [],
+          reasoning: guestScore.reasoning,
+          ai_error: guestScore.ai_error,
+          target_company_name: guestScore.target_company_name,
+          target_company_website: guestScore.target_company_website,
+        });
+        setIsGuestScore(true);
+        // Don't remove from sessionStorage so it can be regenerated
+      } else {
+        setError('Guest score not found. Please generate a new score.');
+      }
+    } catch (err: any) {
+      setError('Failed to load guest score');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegenerate = async (productService?: string) => {
+    if (!score) return;
     
+    // For guest users, show modal instead of directly regenerating
+    if (isGuestScore) {
+      setShowGuestRefineModal(true);
+      return;
+    }
+    
+    // For authenticated users, use existing flow
     setRegenerating(true);
     setError('');
     setShowRefineModal(false);
     
     try {
-      const regeneratedScore = await apiService.regenerateICPScore(parseInt(id)) as ICPScore;
-      setScore(regeneratedScore);
+      if (id) {
+        // Regenerate authenticated score (with optional product_service)
+        const regeneratedScore = await apiService.regenerateICPScore(
+          parseInt(id),
+          productService?.trim() || undefined
+        ) as ICPScore;
+        setScore(regeneratedScore);
+        
+        // Reload user company if product_service was provided
+        if (productService?.trim()) {
+          await loadUserCompany();
+        }
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to regenerate score');
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const handleGuestRegenerate = async (productService?: string) => {
+    if (!score || !guestScoreData) return;
+    
+    setRegenerating(true);
+    setError('');
+    setShowGuestRefineModal(false);
+    
+    try {
+      // Update guest score data with new product/service
+      const updatedGuestData = {
+        ...guestScoreData,
+        product_service: productService,
+      };
+      
+      // Update sessionStorage with new data
+      sessionStorage.setItem('guestScoreRequest', JSON.stringify(updatedGuestData));
+      
+      // Regenerate guest score with updated data
+      const regeneratedScore = await apiService.guestRegenerateScore(updatedGuestData) as any;
+      setScore({
+        score: regeneratedScore.score,
+        confidence: regeneratedScore.confidence,
+        positive_factors: regeneratedScore.positive_factors || [],
+        negative_factors: regeneratedScore.negative_factors || [],
+        reasoning: regeneratedScore.reasoning,
+        ai_error: regeneratedScore.ai_error,
+        target_company_name: regeneratedScore.target_company_name,
+        target_company_website: regeneratedScore.target_company_website,
+      });
+      
+      // Update guestScoreData state
+      setGuestScoreData(updatedGuestData);
     } catch (err: any) {
       setError(err.message || 'Failed to regenerate score');
     } finally {
@@ -79,20 +200,16 @@ export const Results: React.FC = () => {
     setError('');
     
     try {
-      // Update user company with product/service context
-      await apiService.createOrUpdateUserCompany({
-        company_name: userCompany?.company_name || '',
-        company_website: userCompany?.company_website || undefined,
-        product_service: productService.trim() || undefined,
-      });
+      // Regenerate score with new context (backend will update user company)
+      const regeneratedScore = await apiService.regenerateICPScore(
+        parseInt(id),
+        productService.trim() || undefined
+      ) as ICPScore;
+      setScore(regeneratedScore);
+      setShowRefineModal(false);
       
       // Reload user company to get updated info
       await loadUserCompany();
-      
-      // Regenerate score with new context
-      const regeneratedScore = await apiService.regenerateICPScore(parseInt(id)) as ICPScore;
-      setScore(regeneratedScore);
-      setShowRefineModal(false);
     } catch (err: any) {
       setError(err.message || 'Failed to refine and regenerate score');
     } finally {
@@ -113,18 +230,52 @@ export const Results: React.FC = () => {
     return 'bg-red-500';
   };
 
-  if (loading) {
-    return (
+  // Wait for auth to be determined before rendering layout (only if not loading score)
+  if (authLoading && !loading) {
+    const loadingContent = (
       <div className="max-w-5xl mx-auto">
         <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="text-gray-600">Loading results...</div>
+          <div className="flex flex-col items-center justify-center gap-4">
+            <LoadingSpinner size="lg" className="text-blue-600" />
+            <div className="text-gray-600">Loading...</div>
+          </div>
         </div>
       </div>
     );
+    
+    // For authenticated users, show loading within Layout
+    if (isAuthenticated) {
+      return <Layout>{loadingContent}</Layout>;
+    }
+    return <PublicLayout>{loadingContent}</PublicLayout>;
+  }
+
+  // Show loading/error states within the appropriate layout
+  // Determine layout early based on authentication and whether it's a guest score
+  const isGuestRoute = id === 'guest';
+  const shouldUseLayout = isAuthenticated && !isGuestRoute;
+  
+  if (loading) {
+    const loadingContent = (
+      <div className="max-w-5xl mx-auto">
+        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
+          <div className="flex flex-col items-center justify-center gap-4">
+            <LoadingSpinner size="lg" className="text-blue-600" />
+            <div className="text-gray-600">Loading results...</div>
+          </div>
+        </div>
+      </div>
+    );
+    
+    // Wrap in appropriate layout to keep sidebar visible
+    if (shouldUseLayout) {
+      return <Layout>{loadingContent}</Layout>;
+    }
+    return <PublicLayout>{loadingContent}</PublicLayout>;
   }
 
   if (error || !score) {
-    return (
+    const errorContent = (
       <div className="max-w-5xl mx-auto">
         <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
           <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
@@ -133,9 +284,15 @@ export const Results: React.FC = () => {
         </div>
       </div>
     );
+    
+    // Wrap in appropriate layout
+    if (shouldUseLayout) {
+      return <Layout>{errorContent}</Layout>;
+    }
+    return <PublicLayout>{errorContent}</PublicLayout>;
   }
 
-  return (
+  const content = (
     <div className="max-w-5xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-gray-900 mb-2">
@@ -148,16 +305,16 @@ export const Results: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-gray-900 mb-1">
-              {score.target_company.company_name}
+              {score.target_company?.company_name || score.target_company_name}
             </h2>
-            {score.target_company.company_website && (
+            {(score.target_company?.company_website || score.target_company_website) && (
               <a
-                href={score.target_company.company_website}
+                href={score.target_company?.company_website || score.target_company_website}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm text-blue-600 hover:text-blue-700"
               >
-                {score.target_company.company_website}
+                {score.target_company?.company_website || score.target_company_website}
               </a>
             )}
           </div>
@@ -246,34 +403,61 @@ export const Results: React.FC = () => {
         </div>
       )}
 
-      {/* Refine Score Modal */}
-      <RefineScoreModal
-        isOpen={showRefineModal}
-        onClose={() => setShowRefineModal(false)}
-        onRegenerate={handleRegenerate}
-        onRefineAndRegenerate={handleRefineAndRegenerate}
-        currentProductService={userCompany?.product_service || ''}
-        isRegenerating={regenerating}
-        isRefining={refining}
-      />
+      {/* Refine Score Modal - Only for authenticated users */}
+      {isAuthenticated && !isGuestScore && (
+        <RefineScoreModal
+          isOpen={showRefineModal}
+          onClose={() => setShowRefineModal(false)}
+          onRegenerate={handleRegenerate}
+          onRefineAndRegenerate={handleRefineAndRegenerate}
+          currentProductService={userCompany?.product_service || ''}
+          isRegenerating={regenerating}
+          isRefining={refining}
+        />
+      )}
+
+      {/* Guest Refine Score Modal - Only for unauthenticated users */}
+      {isGuestScore && (
+        <GuestRefineScoreModal
+          isOpen={showGuestRefineModal}
+          onClose={() => setShowGuestRefineModal(false)}
+          onRegenerate={handleGuestRegenerate}
+          currentProductService={guestScoreData?.product_service || ''}
+          isRegenerating={regenerating}
+        />
+      )}
 
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row gap-4">
+        {isAuthenticated && !isGuestScore ? (
+          <>
+            <button
+              onClick={() => setShowRefineModal(true)}
+              disabled={regenerating || refining}
+              className="flex-1 bg-blue-600 text-white py-2.5 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {(regenerating || refining) && <LoadingSpinner size="sm" className="text-white" />}
+              {regenerating || refining ? 'Processing...' : '🔄 Regenerate Score'}
+            </button>
+            <button
+              onClick={() => navigate('/refine')}
+              className="flex-1 bg-blue-600 text-white py-2.5 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition"
+            >
+              Scoring Rules
+            </button>
+          </>
+        ) : (
+          <button
+            onClick={() => handleRegenerate()}
+            disabled={regenerating || refining}
+            className="flex-1 bg-blue-600 text-white py-2.5 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {(regenerating || refining) && <LoadingSpinner size="sm" className="text-white" />}
+            {regenerating || refining ? 'Processing...' : '🔄 Regenerate Score'}
+          </button>
+        )}
         <button
-          onClick={() => setShowRefineModal(true)}
-          disabled={regenerating || refining}
-          className="flex-1 bg-blue-600 text-white py-2.5 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {regenerating || refining ? 'Processing...' : '🔄 Regenerate Score'}
-        </button>
-        <button
-          onClick={() => navigate('/refine')}
-          className="flex-1 bg-blue-600 text-white py-2.5 px-6 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition"
-        >
-          Scoring Rules
-        </button>
-        <button
-          onClick={() => navigate('/')}
+          onClick={() => navigate(isAuthenticated ? '/home' : '/')}
           className="flex-1 border border-gray-300 text-gray-700 py-2.5 px-6 rounded-lg font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition"
         >
           Score Another Company
@@ -281,5 +465,12 @@ export const Results: React.FC = () => {
       </div>
     </div>
   );
+
+  // Use Layout for authenticated users, PublicLayout for guests
+  if (shouldUseLayout) {
+    return <Layout>{content}</Layout>;
+  }
+  
+  return <PublicLayout>{content}</PublicLayout>;
 };
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { apiService } from '../services/api';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -10,27 +11,13 @@ export const Login: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const { login, user } = useAuth();
   const navigate = useNavigate();
-  const [userCompany, setUserCompany] = useState<any>(null);
-  const [loadingProfile, setLoadingProfile] = useState(false);
 
+  // Redirect to home if already logged in
   useEffect(() => {
     if (user) {
-      loadUserProfile();
+      navigate('/');
     }
-  }, [user]);
-
-  const loadUserProfile = async () => {
-    setLoadingProfile(true);
-    try {
-      const company = await apiService.getUserCompany();
-      setUserCompany(company);
-    } catch (err) {
-      // User company doesn't exist yet
-      setUserCompany(null);
-    } finally {
-      setLoadingProfile(false);
-    }
-  };
+  }, [user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,8 +26,38 @@ export const Login: React.FC = () => {
 
     try {
       await login(email, password);
-      await loadUserProfile();
-      navigate('/');
+      
+      // Check if there's a pending score to submit
+      const pendingScore = sessionStorage.getItem('pendingScore');
+      if (pendingScore) {
+        try {
+          const scoreData = JSON.parse(pendingScore);
+          sessionStorage.removeItem('pendingScore');
+          
+          // Save user company info
+          await apiService.createOrUpdateUserCompany({
+            company_name: scoreData.userCompanyName,
+            company_website: scoreData.userCompanyWebsite,
+            product_service: undefined,
+          });
+          
+          // Generate ICP score
+          const score: any = await apiService.createICPScore({
+            target_company_name: scoreData.targetCompanyName,
+            target_company_website: scoreData.targetCompanyWebsite,
+          });
+          
+          // Navigate to results page
+          navigate(`/results/${score.id}`);
+          return;
+        } catch (scoreErr: any) {
+          console.error('Failed to submit pending score:', scoreErr);
+          // Continue to home page if score submission fails
+        }
+      }
+      
+      // Redirect to home page after successful login
+      navigate('/home');
     } catch (err: any) {
       setError(err.message || 'Login failed');
     } finally {
@@ -54,7 +71,7 @@ export const Login: React.FC = () => {
       <header className="w-full border-b border-gray-200 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
-            <div className="text-xl font-semibold text-gray-900">ICP Scoring</div>
+            <div className="text-xl font-semibold text-gray-900">Trello</div>
             
             {/* Login/Signup Buttons */}
             <div className="flex items-center space-x-3">
@@ -124,8 +141,9 @@ export const Login: React.FC = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-blue-600 text-white py-2.5 px-4 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                className="w-full bg-blue-600 text-white py-2.5 px-4 rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
               >
+                {loading && <LoadingSpinner size="sm" className="text-white" />}
                 {loading ? 'Logging in...' : 'Login'}
               </button>
             </form>
@@ -137,68 +155,6 @@ export const Login: React.FC = () => {
               </Link>
             </p>
           </div>
-
-          {/* Profile Details Card - Shows when logged in */}
-          {user && (
-            <div className="mt-6 bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Profile Details</h3>
-              
-              {loadingProfile ? (
-                <div className="text-sm text-gray-500">Loading profile...</div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="text-xs text-gray-500 mb-1">Full Name</div>
-                      <div className="text-sm font-medium text-gray-900">
-                        {user.full_name || 'Not set'}
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="text-xs text-gray-500 mb-1">Email</div>
-                      <div className="text-sm font-medium text-gray-900">{user.email}</div>
-                    </div>
-                  </div>
-
-                  {userCompany && (
-                    <>
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="text-xs text-gray-500 mb-1">Company Name</div>
-                          <div className="text-sm font-medium text-gray-900">
-                            {userCompany.company_name}
-                          </div>
-                        </div>
-                      </div>
-                      
-                      {userCompany.company_website && (
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <div className="text-xs text-gray-500 mb-1">Company Website</div>
-                            <div className="text-sm font-medium text-gray-900">
-                              {userCompany.company_website}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  <div className="pt-4 border-t border-gray-200">
-                    <Link
-                      to="/company-details"
-                      className="inline-flex items-center text-sm text-blue-600 hover:text-blue-700 font-medium"
-                    >
-                      Edit Profile Details →
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>

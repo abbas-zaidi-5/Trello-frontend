@@ -5,6 +5,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Landing } from './pages/Landing';
+import { Home } from './pages/Home';
 import { Results } from './pages/Results';
 import { Refine } from './pages/Refine';
 import { CaseStudies } from './pages/CaseStudies';
@@ -12,6 +13,7 @@ import { BulkScore } from './pages/BulkScore';
 import { CompanyDetails } from './pages/CompanyDetails';
 import { ScoredCompanies } from './pages/ScoredCompanies';
 import { Layout } from './components/Layout';
+import { PublicLayout } from './components/PublicLayout';
 
 function App() {
   return (
@@ -23,22 +25,24 @@ function App() {
           <Route
             path="/"
             element={
+              <PublicLayout>
+                <Landing />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/home"
+            element={
               <ProtectedRoute>
                 <Layout>
-                  <Landing />
+                  <Home />
                 </Layout>
               </ProtectedRoute>
             }
           />
           <Route
             path="/results/:id"
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <Results />
-                </Layout>
-              </ProtectedRoute>
-            }
+            element={<Results />}
           />
           <Route
             path="/refine"
@@ -72,13 +76,7 @@ function App() {
           />
           <Route
             path="/bulk-score"
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <BulkScore />
-                </Layout>
-              </ProtectedRoute>
-            }
+            element={<BulkScore />}
           />
           <Route
             path="/scored-companies"

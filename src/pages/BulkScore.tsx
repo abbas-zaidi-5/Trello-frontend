@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { AnimatedIcon } from '../components/AnimatedIcon';
+import { Layout } from '../components/Layout';
+import { PublicLayout } from '../components/PublicLayout';
 import Papa from 'papaparse';
 
 interface Company {
@@ -12,10 +15,14 @@ interface Company {
 
 export const BulkScore: React.FC = () => {
   const navigate = useNavigate();
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [companies, setCompanies] = useState<Company[]>([]);
   const [results, setResults] = useState<any[]>([]);
+  const [userCompanyName, setUserCompanyName] = useState('');
+  const [userCompanyWebsite, setUserCompanyWebsite] = useState('');
+  const [productService, setProductService] = useState('');
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -76,16 +83,38 @@ export const BulkScore: React.FC = () => {
       return;
     }
 
+    if (!isAuthenticated && !userCompanyName.trim()) {
+      setError('Please enter your company name');
+      return;
+    }
+
     setProcessing(true);
     setError('');
     setResults([]);
 
     try {
-      const response = await apiService.bulkScoreCompanies(validCompanies) as { results: any[] };
+      let response: { results: any[] };
+      
+      if (isAuthenticated) {
+        response = await apiService.bulkScoreCompanies(validCompanies) as { results: any[] };
+      } else {
+        response = await apiService.guestBulkScoreCompanies({
+          companies: validCompanies,
+          user_company_name: userCompanyName.trim(),
+          user_company_website: userCompanyWebsite.trim() || undefined,
+        }) as { results: any[] };
+      }
+      
       // Sort results by ICP score in descending order (highest first)
       const sortedResults = [...response.results].sort((a, b) => b.score - a.score);
       setResults(sortedResults);
       setCompanies([]);
+      
+      // For guest users, store results in sessionStorage
+      // Note: Bulk results are shown on the same page, not redirected
+      if (!isAuthenticated) {
+        sessionStorage.setItem('guestBulkResults', JSON.stringify(sortedResults));
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to score companies');
     } finally {
@@ -93,7 +122,7 @@ export const BulkScore: React.FC = () => {
     }
   };
 
-  return (
+  const content = (
       <div className="max-w-6xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-gray-900 mb-2">
@@ -109,6 +138,52 @@ export const BulkScore: React.FC = () => {
               {error}
             </div>
           )}
+
+          {/* User Company Info for Guest Users */}
+      {!isAuthenticated && companies.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Your Company Information</h3>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Your Company Name *
+              </label>
+              <input
+                type="text"
+                value={userCompanyName}
+                onChange={(e) => setUserCompanyName(e.target.value)}
+                required
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900"
+                placeholder="Enter your company name"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Your Company Website (Optional)
+              </label>
+              <input
+                type="url"
+                value={userCompanyWebsite}
+                onChange={(e) => setUserCompanyWebsite(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900"
+                placeholder="https://www.yourcompany.com"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                What solutions/products are you selling? (Optional)
+              </label>
+              <textarea
+                value={productService}
+                onChange={(e) => setProductService(e.target.value)}
+                rows={3}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 resize-none"
+                placeholder="e.g. HR management software, portfolio management tools, SaaS recruitment platform"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
           {/* Upload Section */}
       {companies.length === 0 && !processing && (
@@ -242,10 +317,10 @@ export const BulkScore: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {results.map((result) => (
-                  <tr key={result.id} className="hover:bg-gray-50">
+                    {results.map((result, index) => (
+                  <tr key={result.id || `guest-${index}`} className="hover:bg-gray-50">
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                          {result.target_company.company_name}
+                          {result.target_company?.company_name || result.target_company_name}
                         </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-700">
                           <span className="font-semibold">{result.score.toFixed(1)}</span> / 5.0
@@ -254,12 +329,32 @@ export const BulkScore: React.FC = () => {
                           {(result.confidence * 100).toFixed(0)}%
                         </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm">
-                          <button
-                            onClick={() => navigate(`/results/${result.id}`)}
-                        className="text-blue-600 hover:text-blue-700 font-medium"
-                          >
-                            View Details
-                          </button>
+                          {result.id ? (
+                            <button
+                              onClick={() => navigate(`/results/${result.id}`)}
+                              className="text-blue-600 hover:text-blue-700 font-medium"
+                            >
+                              View Details
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                // Store guest result in sessionStorage and navigate
+                                sessionStorage.setItem('guestScoreResult', JSON.stringify(result));
+                                sessionStorage.setItem('guestScoreRequest', JSON.stringify({
+                                  target_company_name: result.target_company_name,
+                                  target_company_website: result.target_company_website,
+                                  user_company_name: userCompanyName.trim(),
+                                  user_company_website: userCompanyWebsite.trim() || undefined,
+                                  product_service: productService.trim() || undefined,
+                                }));
+                                navigate('/results/guest');
+                              }}
+                              className="text-blue-600 hover:text-blue-700 font-medium"
+                            >
+                              View Details
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -270,5 +365,26 @@ export const BulkScore: React.FC = () => {
           )}
     </div>
   );
+
+  // Wait for auth to be determined before rendering layout
+  if (authLoading) {
+    return (
+      <div className="max-w-6xl mx-auto">
+        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
+          <div className="flex flex-col items-center justify-center gap-4">
+            <LoadingSpinner size="lg" className="text-blue-600" />
+            <div className="text-gray-600">Loading...</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Use Layout for authenticated users, PublicLayout for guests
+  if (isAuthenticated) {
+    return <Layout>{content}</Layout>;
+  }
+  
+  return <PublicLayout>{content}</PublicLayout>;
 };
 

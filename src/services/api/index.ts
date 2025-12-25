@@ -31,6 +31,9 @@ class LegacyApiService {
   regenerateICPScore = icpScoresApi.regenerateICPScore.bind(icpScoresApi);
   deleteICPScore = icpScoresApi.deleteICPScore.bind(icpScoresApi);
   bulkScoreCompanies = icpScoresApi.bulkScoreCompanies.bind(icpScoresApi);
+  guestScoreCompany = icpScoresApi.guestScoreCompany.bind(icpScoresApi);
+  guestBulkScoreCompanies = icpScoresApi.guestBulkScoreCompanies.bind(icpScoresApi);
+  guestRegenerateScore = icpScoresApi.guestRegenerateScore.bind(icpScoresApi);
 
   // Case Studies
   uploadCaseStudy = caseStudiesApi.uploadCaseStudy.bind(caseStudiesApi);

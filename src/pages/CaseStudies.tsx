@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 interface CaseStudy {
   id: number;
@@ -11,7 +11,6 @@ interface CaseStudy {
 }
 
 export const CaseStudies: React.FC = () => {
-  const navigate = useNavigate();
   const [caseStudies, setCaseStudies] = useState<CaseStudy[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -81,7 +80,10 @@ export const CaseStudies: React.FC = () => {
     return (
       <div className="max-w-5xl mx-auto">
         <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="text-gray-600">Loading...</div>
+          <div className="flex flex-col items-center justify-center gap-4">
+            <LoadingSpinner size="lg" className="text-blue-600" />
+            <div className="text-gray-600">Loading...</div>
+          </div>
         </div>
       </div>
     );
@@ -115,10 +117,19 @@ export const CaseStudies: React.FC = () => {
                 className="hidden"
               />
           <div className="text-center p-8 border-2 border-dashed border-gray-300 rounded-lg hover:border-blue-400 transition">
-                <div className="text-4xl mb-4">📄</div>
-            <div className="text-lg font-medium text-gray-700 mb-2">
-                  {uploading ? 'Uploading...' : 'Click to upload case study'}
-                </div>
+                {uploading ? (
+                  <div className="flex flex-col items-center justify-center gap-4">
+                    <LoadingSpinner size="lg" className="text-blue-600" />
+                    <div className="text-lg font-medium text-gray-700">Uploading...</div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-4xl mb-4">📄</div>
+                    <div className="text-lg font-medium text-gray-700 mb-2">
+                      Click to upload case study
+                    </div>
+                  </>
+                )}
                 <div className="text-sm text-gray-500">
                   PDF or DOCX files only
                 </div>

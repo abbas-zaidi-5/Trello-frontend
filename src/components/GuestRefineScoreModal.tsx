@@ -1,0 +1,91 @@
+import React, { useState, useEffect } from 'react';
+import { LoadingSpinner } from './LoadingSpinner';
+
+interface GuestRefineScoreModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onRegenerate: (productService?: string) => void;
+  currentProductService?: string;
+  isRegenerating?: boolean;
+}
+
+export const GuestRefineScoreModal: React.FC<GuestRefineScoreModalProps> = ({
+  isOpen,
+  onClose,
+  onRegenerate,
+  currentProductService = '',
+  isRegenerating = false
+}) => {
+  const [productService, setProductService] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      // Always start with empty field for regeneration
+      setProductService('');
+    }
+  }, [isOpen]);
+
+  const handleRegenerate = () => {
+    onRegenerate(productService.trim() || undefined);
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black bg-opacity-50"
+        onClick={onClose}
+      ></div>
+
+      {/* Modal */}
+      <div className="relative bg-white rounded-lg shadow-xl max-w-lg w-full mx-4 z-10">
+        <div className="p-6">
+          {/* Title */}
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">
+            Regenerate ICP Score
+          </h3>
+          <p className="text-sm text-gray-600 mb-6">
+            Add additional context about your product or service to improve score accuracy and confidence, or regenerate with existing information.
+          </p>
+
+          {/* Product/Service Input */}
+          <div className="mb-6">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Additional Context (Optional)
+            </label>
+            <textarea
+              value={productService}
+              onChange={(e) => setProductService(e.target.value)}
+              rows={4}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 resize-none"
+              placeholder="Add more context to improve the confidence score and certainnity on icp score."
+            />
+            <p className="text-xs text-gray-500 mt-2">
+              Provide details about your product, service, target market, or any specific requirements that should influence the ICP scoring.
+            </p>
+          </div>
+
+          {/* Buttons */}
+          <div className="flex gap-3">
+            <button
+              onClick={onClose}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleRegenerate}
+              disabled={isRegenerating}
+              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {isRegenerating && <LoadingSpinner size="sm" className="text-white" />}
+              {isRegenerating ? 'Regenerating...' : 'Regenerate Score'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
