@@ -154,7 +154,7 @@ export const Landing: React.FC = () => {
         <div className="bg-gray-50 rounded-lg p-6">
           <label className="text-sm font-medium text-gray-700 mb-4 block">
             I am a sales rep at *
-                    </label>
+          </label>
           {setFields.userCompanyName ? (
             <div className="flex items-center justify-between">
               <span className="text-lg font-bold text-gray-900">{userCompanyName}</span>
@@ -192,13 +192,13 @@ export const Landing: React.FC = () => {
               </button>
             </div>
           )}
-                  </div>
+        </div>
 
         {/* Your company URL (Optional) */}
         <div className="bg-gray-50 rounded-lg p-6">
           <label className="text-sm font-medium text-gray-700 mb-4 block">
             Your company URL (Optional)
-                    </label>
+          </label>
           {setFields.userCompanyWebsite ? (
             <div className="flex items-center justify-between">
               <span className="text-lg font-bold text-gray-900">{userCompanyWebsite}</span>
@@ -234,7 +234,7 @@ export const Landing: React.FC = () => {
               </button>
             </div>
           )}
-                  </div>
+        </div>
 
         {/* Product/Service (Optional) */}
         <div className="bg-gray-50 rounded-lg p-6">
@@ -282,7 +282,7 @@ export const Landing: React.FC = () => {
         <div className="bg-gray-50 rounded-lg p-6">
           <label className="text-sm font-medium text-gray-700 mb-4 block">
             The company I would like to research is... *
-                    </label>
+          </label>
           {setFields.targetCompanyName ? (
             <div className="flex items-center justify-between mb-2">
               <span className="text-lg font-bold text-gray-900">{targetCompanyName}</span>
@@ -320,43 +320,52 @@ export const Landing: React.FC = () => {
               </button>
             </div>
           )}
-          {setFields.targetCompanyWebsite ? (
-            <div className="flex items-center justify-between">
-              <span className="text-lg font-bold text-gray-900">{targetCompanyWebsite}</span>
-              <button
-                type="button"
-                onClick={() => handleEditField('targetCompanyWebsite')}
-                className="text-gray-900 hover:text-gray-700"
-                title="Edit"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-              </button>
-                </div>
-          ) : (
-            <div className="flex items-center gap-2">
-                  <input
-                    type="url"
-                    value={targetCompanyWebsite}
-                    onChange={(e) => setTargetCompanyWebsite(e.target.value)}
-                className="flex-1 px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900"
-                placeholder="Target company website (optional)"
-              />
-              <button
-                type="button"
-                onClick={() => handleSetField('targetCompanyWebsite')}
-                className="w-10 h-10 bg-blue-600 text-white rounded-lg flex items-center justify-center hover:bg-blue-700 transition"
-                title="Set"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                </svg>
-              </button>
-            </div>
-          )}
-          <p className="text-xs text-gray-500 mt-2">e.g. Amazon, Meta, Greenwich Solicitors</p>
-                </div>
+            <p className="text-xs text-gray-500 mt-2">e.g. Amazon, Meta, Greenwich Solicitors</p>
+          </div>
+          <div className="bg-white rounded-lg p-4">
+            <label className="text-sm font-medium text-gray-700 mb-2 block">
+              Target Company Website (Optional)
+              <span className="ml-2 text-xs text-gray-500 font-normal">(Significantly improves confidence - enables deep research)</span>
+            </label>
+            <p className="text-xs text-gray-500 mb-2">
+              💡 <strong>Tip:</strong> Providing a website allows the system to gather more data (industry, size, business model, news), which increases confidence from ~40% to 70%+
+            </p>
+            {setFields.targetCompanyWebsite ? (
+              <div className="flex items-center justify-between">
+                <span className="text-lg font-bold text-gray-900">{targetCompanyWebsite}</span>
+                <button
+                  type="button"
+                  onClick={() => handleEditField('targetCompanyWebsite')}
+                  className="text-gray-900 hover:text-gray-700"
+                  title="Edit"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  value={targetCompanyWebsite}
+                  onChange={(e) => setTargetCompanyWebsite(e.target.value)}
+                  className="flex-1 px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900"
+                  placeholder="Target company website (optional)"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSetField('targetCompanyWebsite')}
+                  className="w-10 h-10 bg-blue-600 text-white rounded-lg flex items-center justify-center hover:bg-blue-700 transition"
+                  title="Set"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                  </svg>
+                </button>
+              </div>
+            )}
+        </div>
 
         {/* Action Section */}
         <div className="mt-8">

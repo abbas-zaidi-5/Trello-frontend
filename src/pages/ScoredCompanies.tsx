@@ -9,10 +9,12 @@ interface ICPScore {
   id: number;
   score: number;
   confidence: number;
+  confidence_breakdown?: any;
   positive_factors: string[];
   negative_factors: string[];
   reasoning: string;
   ai_error?: string;
+  target_company_context?: string;
   created_at: string;
   updated_at?: string;
   target_company: {
@@ -99,15 +101,16 @@ export const ScoredCompanies: React.FC = () => {
     }
   };
 
-  const handleRefineAndRegenerate = async (scoreId: number, productService: string) => {
+  const handleRefineAndRegenerate = async (scoreId: number, productService?: string, targetCompanyContext?: string) => {
     setRefiningIds(prev => new Set(prev).add(scoreId));
     setError('');
 
     try {
-      // Regenerate score with new context (backend will update user company)
+      // Regenerate score with new context (backend will update user company and save target company context)
       const regeneratedScore = await apiService.regenerateICPScore(
         scoreId,
-        productService.trim() || undefined
+        productService?.trim() || undefined,
+        targetCompanyContext?.trim() || undefined
       ) as ICPScore;
       
       // Reload user company to get updated info
@@ -192,13 +195,8 @@ export const ScoredCompanies: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto">
-        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="flex flex-col items-center justify-center gap-4">
-            <LoadingSpinner size="lg" className="text-blue-600" />
-            <div className="text-gray-600">Loading scored companies...</div>
-          </div>
-        </div>
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
       </div>
     );
   }
@@ -318,8 +316,9 @@ export const ScoredCompanies: React.FC = () => {
                       isOpen={true}
                       onClose={() => setShowRefineModal(prev => ({ ...prev, [score.id]: false }))}
                       onRegenerate={() => handleRegenerate(score.id)}
-                      onRefineAndRegenerate={(productService) => handleRefineAndRegenerate(score.id, productService)}
+                      onRefineAndRegenerate={(productService, targetCompanyContext) => handleRefineAndRegenerate(score.id, productService, targetCompanyContext)}
                       currentProductService={userCompany?.product_service || ''}
+                      currentTargetCompanyContext={score.target_company_context || ''}
                       isRegenerating={regeneratingIds.has(score.id)}
                       isRefining={refiningIds.has(score.id)}
                     />

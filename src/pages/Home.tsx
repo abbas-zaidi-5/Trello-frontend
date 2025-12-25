@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
-import { useAuth } from '../contexts/AuthContext';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export const Home: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [loadingCompanyDetails, setLoadingCompanyDetails] = useState(true);
   const [error, setError] = useState('');
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [userCompany, setUserCompany] = useState<any>(null);
@@ -40,6 +40,7 @@ export const Home: React.FC = () => {
   }, []);
 
   const loadUserCompany = async () => {
+    setLoadingCompanyDetails(true);
     try {
       const company: any = await apiService.getUserCompany();
       setUserCompany(company);
@@ -57,6 +58,8 @@ export const Home: React.FC = () => {
     } catch (err) {
       // User company doesn't exist yet
       setUserCompany(null);
+    } finally {
+      setLoadingCompanyDetails(false);
     }
   };
 
@@ -122,6 +125,14 @@ export const Home: React.FC = () => {
       setLoading(false);
     }
   };
+
+  if (loadingCompanyDetails) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -312,8 +323,9 @@ export const Home: React.FC = () => {
               </button>
             </div>
           )}
+          <p className="text-xs text-gray-500 mt-2">e.g. Amazon, Meta, Greenwich Solicitors</p>
           {setFields.targetCompanyWebsite ? (
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between mt-2">
               <span className="text-lg font-bold text-gray-900">{targetCompanyWebsite}</span>
               <button
                 type="button"
@@ -327,7 +339,7 @@ export const Home: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 mt-2">
               <input
                 type="url"
                 value={targetCompanyWebsite}
@@ -347,8 +359,8 @@ export const Home: React.FC = () => {
               </button>
             </div>
           )}
-          <p className="text-xs text-gray-500 mt-2">e.g. Amazon, Meta, Greenwich Solicitors</p>
         </div>
+
 
         {/* Action Section */}
         <div className="mt-8">

@@ -6,6 +6,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 export const CompanyDetails: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [loadingCompanyDetails, setLoadingCompanyDetails] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   
@@ -19,6 +20,7 @@ export const CompanyDetails: React.FC = () => {
   }, []);
 
   const loadCompanyDetails = async () => {
+    setLoadingCompanyDetails(true);
     try {
       const company: any = await apiService.getUserCompany();
       setCompanyName(company.company_name || '');
@@ -29,6 +31,8 @@ export const CompanyDetails: React.FC = () => {
         setError(err.message || 'Failed to load company details');
       }
       // If company doesn't exist, fields will remain empty
+    } finally {
+      setLoadingCompanyDetails(false);
     }
   };
 
@@ -55,6 +59,14 @@ export const CompanyDetails: React.FC = () => {
     }
   };
 
+  if (loadingCompanyDetails) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
@@ -65,6 +77,7 @@ export const CompanyDetails: React.FC = () => {
           Update your company information to improve ICP scoring accuracy
         </p>
       </div>
+
 
       <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
         {error && (
@@ -83,6 +96,7 @@ export const CompanyDetails: React.FC = () => {
           <div>
             <label htmlFor="companyName" className="block text-sm font-medium text-gray-700 mb-2">
               Company Name *
+              <span className="ml-2 text-xs text-gray-500 font-normal">(Required - Affects ICP rubric building)</span>
             </label>
             <input
               id="companyName"

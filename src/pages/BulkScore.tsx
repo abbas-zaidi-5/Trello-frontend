@@ -38,10 +38,10 @@ export const BulkScore: React.FC = () => {
           try {
             // Extract company data from CSV
           const parsedCompanies = parsed.data
-              .filter((row: any) => row.company_name || row['Company Name'])
+              .filter((row: any) => row.company_name || row['Company Name'] || row['CompanyName'])
               .map((row: any) => ({
-              company_name: row.company_name || row['Company Name'] || row['company name'] || '',
-                company_website: row.company_website || row['Company Website'] || row['company website'] || undefined,
+              company_name: row.company_name || row['Company Name'] || row['CompanyName'] || row['company name'] || '',
+                company_website: row.company_website || row['Company Website'] || row['CompanyWebsite'] || row['Website'] || row['website'] || row['company website'] || undefined,
               }));
 
           if (parsedCompanies.length === 0) {
@@ -202,10 +202,10 @@ export const BulkScore: React.FC = () => {
                 Upload CSV file
                 </div>
               <div className="text-sm text-gray-500 mb-2">
-                  CSV should have columns: company_name (or Company Name), company_website (optional)
+                  CSV should have columns: Company Name (or company_name), Website (optional)
                 </div>
                 <div className="text-xs text-gray-400">
-                  Example: company_name,company_website
+                  Example: Company Name,Website
                 </div>
               </div>
             </label>
@@ -214,12 +214,8 @@ export const BulkScore: React.FC = () => {
 
       {/* Processing State */}
       {processing && (
-        <div className="bg-white border border-gray-200 rounded-lg p-12 shadow-sm mb-6 text-center">
-          <div className="flex flex-col items-center justify-center gap-4">
-            <LoadingSpinner size="lg" className="text-blue-600" />
-            <div className="text-lg font-medium text-gray-700">Processing companies...</div>
-            <div className="text-sm text-gray-500">This may take a few moments</div>
-          </div>
+        <div className="flex items-center justify-center min-h-screen fixed inset-0 bg-white bg-opacity-90 z-50">
+          <LoadingSpinner size="lg" className="text-blue-600" />
         </div>
       )}
 
@@ -369,13 +365,8 @@ export const BulkScore: React.FC = () => {
   // Wait for auth to be determined before rendering layout
   if (authLoading) {
     return (
-      <div className="max-w-6xl mx-auto">
-        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="flex flex-col items-center justify-center gap-4">
-            <LoadingSpinner size="lg" className="text-blue-600" />
-            <div className="text-gray-600">Loading...</div>
-          </div>
-        </div>
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
       </div>
     );
   }

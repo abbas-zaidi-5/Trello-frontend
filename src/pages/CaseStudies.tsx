@@ -78,13 +78,8 @@ export const CaseStudies: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto">
-        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="flex flex-col items-center justify-center gap-4">
-            <LoadingSpinner size="lg" className="text-blue-600" />
-            <div className="text-gray-600">Loading...</div>
-          </div>
-        </div>
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
       </div>
     );
   }

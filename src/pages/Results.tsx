@@ -8,14 +8,28 @@ import { Layout } from '../components/Layout';
 import { PublicLayout } from '../components/PublicLayout';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 
+interface ConfidenceBreakdown {
+  industry_clarity?: { score: number; weight: number; contribution: number; max_contribution: number };
+  size_data?: { score: number; weight: number; contribution: number; max_contribution: number };
+  geography?: { score: number; weight: number; contribution: number; max_contribution: number };
+  business_model?: { score: number; weight: number; contribution: number; max_contribution: number };
+  hiring_data?: { score: number; weight: number; contribution: number; max_contribution: number };
+  recent_news?: { score: number; weight: number; contribution: number; max_contribution: number };
+  evidence_count?: { score: number; weight: number; contribution: number; max_contribution: number; evidence_count?: number };
+  source_diversity?: { score: number; weight: number; contribution: number; max_contribution: number; source_types_count?: number };
+  total?: number;
+}
+
 interface ICPScore {
   id?: number;
   score: number;
   confidence: number;
+  confidence_breakdown?: ConfidenceBreakdown;
   positive_factors: string[];
   negative_factors: string[];
   reasoning: string;
   ai_error?: string;
+  target_company_context?: string;
   target_company?: {
     company_name: string;
     company_website?: string;
@@ -43,6 +57,7 @@ export const Results: React.FC = () => {
     user_company_name?: string;
     user_company_website?: string;
     product_service?: string;
+    target_company_context?: string;
   } | null>(null);
 
   const loadUserCompany = useCallback(async () => {
@@ -90,22 +105,25 @@ export const Results: React.FC = () => {
         if (originalData) {
           setGuestScoreData(JSON.parse(originalData));
         } else {
-          // Fallback: try to reconstruct from score data (won't have product_service)
+          // Fallback: try to reconstruct from score data (won't have product_service or context)
           setGuestScoreData({
             target_company_name: guestScore.target_company_name,
             target_company_website: guestScore.target_company_website,
+            target_company_context: guestScore.target_company_context,
           });
         }
         // Transform guest score to match ICPScore interface
         setScore({
           score: guestScore.score,
           confidence: guestScore.confidence,
+          confidence_breakdown: guestScore.confidence_breakdown,
           positive_factors: guestScore.positive_factors || [],
           negative_factors: guestScore.negative_factors || [],
           reasoning: guestScore.reasoning,
           ai_error: guestScore.ai_error,
           target_company_name: guestScore.target_company_name,
           target_company_website: guestScore.target_company_website,
+          target_company_context: guestScore.target_company_context,
         });
         setIsGuestScore(true);
         // Don't remove from sessionStorage so it can be regenerated
@@ -154,7 +172,7 @@ export const Results: React.FC = () => {
     }
   };
 
-  const handleGuestRegenerate = async (productService?: string) => {
+  const handleGuestRegenerate = async (productService?: string, targetCompanyContext?: string) => {
     if (!score || !guestScoreData) return;
     
     setRegenerating(true);
@@ -162,10 +180,11 @@ export const Results: React.FC = () => {
     setShowGuestRefineModal(false);
     
     try {
-      // Update guest score data with new product/service
+      // Update guest score data with new product/service and target company context
       const updatedGuestData = {
         ...guestScoreData,
         product_service: productService,
+        target_company_context: targetCompanyContext,
       };
       
       // Update sessionStorage with new data
@@ -176,13 +195,18 @@ export const Results: React.FC = () => {
       setScore({
         score: regeneratedScore.score,
         confidence: regeneratedScore.confidence,
+        confidence_breakdown: regeneratedScore.confidence_breakdown,
         positive_factors: regeneratedScore.positive_factors || [],
         negative_factors: regeneratedScore.negative_factors || [],
         reasoning: regeneratedScore.reasoning,
         ai_error: regeneratedScore.ai_error,
         target_company_name: regeneratedScore.target_company_name,
         target_company_website: regeneratedScore.target_company_website,
+        target_company_context: regeneratedScore.target_company_context || targetCompanyContext,
       });
+      
+      // Update sessionStorage with the regenerated score result
+      sessionStorage.setItem('guestScoreResult', JSON.stringify(regeneratedScore));
       
       // Update guestScoreData state
       setGuestScoreData(updatedGuestData);
@@ -193,17 +217,18 @@ export const Results: React.FC = () => {
     }
   };
   
-  const handleRefineAndRegenerate = async (productService: string) => {
+  const handleRefineAndRegenerate = async (productService?: string, targetCompanyContext?: string) => {
     if (!id || !score) return;
     
     setRefining(true);
     setError('');
     
     try {
-      // Regenerate score with new context (backend will update user company)
+      // Regenerate score with new context (backend will update user company and save target company context)
       const regeneratedScore = await apiService.regenerateICPScore(
         parseInt(id),
-        productService.trim() || undefined
+        productService?.trim() || undefined,
+        targetCompanyContext?.trim() || undefined
       ) as ICPScore;
       setScore(regeneratedScore);
       setShowRefineModal(false);
@@ -233,13 +258,8 @@ export const Results: React.FC = () => {
   // Wait for auth to be determined before rendering layout (only if not loading score)
   if (authLoading && !loading) {
     const loadingContent = (
-      <div className="max-w-5xl mx-auto">
-        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="flex flex-col items-center justify-center gap-4">
-            <LoadingSpinner size="lg" className="text-blue-600" />
-            <div className="text-gray-600">Loading...</div>
-          </div>
-        </div>
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
       </div>
     );
     
@@ -257,13 +277,8 @@ export const Results: React.FC = () => {
   
   if (loading) {
     const loadingContent = (
-      <div className="max-w-5xl mx-auto">
-        <div className="bg-white border border-gray-200 rounded-lg p-8 shadow-sm text-center">
-          <div className="flex flex-col items-center justify-center gap-4">
-            <LoadingSpinner size="lg" className="text-blue-600" />
-            <div className="text-gray-600">Loading results...</div>
-          </div>
-        </div>
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner size="lg" className="text-blue-600" />
       </div>
     );
     
@@ -293,32 +308,25 @@ export const Results: React.FC = () => {
   }
 
   const content = (
-    <div className="max-w-5xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-gray-900 mb-2">
-          ICP Score Results
+    <div className={`max-w-5xl mx-auto ${!shouldUseLayout ? 'py-12' : ''}`}>
+      {/* Target Company Name - Prominent Header */}
+      <div className="mb-8 text-center">
+        <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">
+          {score.target_company?.company_name || score.target_company_name}
         </h1>
-      </div>
-
-      {/* Company Info */}
-      <div className="mb-6 bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-1">
-              {score.target_company?.company_name || score.target_company_name}
-            </h2>
-            {(score.target_company?.company_website || score.target_company_website) && (
-              <a
-                href={score.target_company?.company_website || score.target_company_website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm text-blue-600 hover:text-blue-700"
-              >
-                {score.target_company?.company_website || score.target_company_website}
-              </a>
-            )}
-          </div>
-        </div>
+        {(score.target_company?.company_website || score.target_company_website) && (
+          <a
+            href={score.target_company?.company_website || score.target_company_website}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-base text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
+          >
+            <span>{score.target_company?.company_website || score.target_company_website}</span>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+        )}
       </div>
 
       {/* AI Error Warning */}
@@ -336,62 +344,290 @@ export const Results: React.FC = () => {
           <div className={`text-6xl font-bold ${getScoreColor(score.score)} mb-2`}>
             {score.score.toFixed(1)}
           </div>
-          <div className="text-lg text-gray-600 mb-6">out of 5.0</div>
-          
-          {/* Confidence Indicator */}
-          <div className="mt-6">
-            <div className="flex items-center justify-center mb-2">
-              <span className="text-sm font-medium text-gray-700 mr-2">Confidence:</span>
-              <span className="text-sm font-semibold text-gray-900">
-                {(score.confidence * 100).toFixed(0)}%
-              </span>
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-2 max-w-md mx-auto">
-              <div
-                className={`h-2 rounded-full ${getConfidenceColor(score.confidence)}`}
-                style={{ width: `${score.confidence * 100}%` }}
-              ></div>
-            </div>
-          </div>
+          <div className="text-lg text-gray-600">out of 5.0</div>
         </div>
       </div>
 
-      {/* Factors Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        {/* Positive Factors */}
-        {score.positive_factors && score.positive_factors.length > 0 && (
-          <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-green-700 mb-4">
-              ✓ Positive Factors
-            </h3>
-            <ul className="space-y-2">
-              {score.positive_factors.map((factor, index) => (
-                <li key={index} className="flex items-start text-sm text-gray-700">
-                  <span className="text-green-500 mr-2 mt-1">•</span>
-                  <span>{factor}</span>
-                </li>
-              ))}
-            </ul>
+      {/* Confidence Breakdown */}
+      {score.confidence_breakdown && Object.keys(score.confidence_breakdown).length > 0 && (
+        <div className="mb-6 bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4 text-center">Confidence Score Breakdown</h3>
+          
+          {/* Confidence Indicator */}
+          {score.confidence_breakdown.total !== undefined && (
+            <div className="mb-6 max-w-md mx-auto">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-base font-semibold text-gray-900">Confidence:</div>
+                <div className="text-lg font-bold text-blue-600">
+                  {(score.confidence_breakdown.total * 100).toFixed(1)}%
+                </div>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-3">
+                <div
+                  className="bg-blue-600 h-3 rounded-full transition-all"
+                  style={{ width: `${score.confidence_breakdown.total * 100}%` }}
+                ></div>
+              </div>
+            </div>
+          )}
+          
+          {/* Breakdown Chart - Centered with reduced width */}
+          <div className="flex justify-center">
+            <div className="w-full max-w-2xl">
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+                {score.confidence_breakdown.industry_clarity && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.industry_clarity.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.industry_clarity.contribution / score.confidence_breakdown.industry_clarity.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">Industry Clarity</div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.industry_clarity.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.size_data && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.size_data.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.size_data.contribution / score.confidence_breakdown.size_data.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">Size Data</div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.size_data.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.geography && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.geography.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.geography.contribution / score.confidence_breakdown.geography.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">Geography</div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.geography.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.business_model && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.business_model.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.business_model.contribution / score.confidence_breakdown.business_model.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">Business Model</div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.business_model.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.hiring_data && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.hiring_data.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.hiring_data.contribution / score.confidence_breakdown.hiring_data.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">Hiring Data</div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.hiring_data.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.recent_news && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.recent_news.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.recent_news.contribution / score.confidence_breakdown.recent_news.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">Recent News</div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.recent_news.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.evidence_count && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.evidence_count.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.evidence_count.contribution / score.confidence_breakdown.evidence_count.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">
+                      Evidence Count
+                      {score.confidence_breakdown.evidence_count.evidence_count !== undefined && (
+                        <span className="block text-gray-500 font-normal">({score.confidence_breakdown.evidence_count.evidence_count})</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.evidence_count.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+                {score.confidence_breakdown.source_diversity && (
+                  <div className="flex flex-col items-center">
+                    <div className="text-xs font-semibold text-gray-900 mb-2">
+                      {(score.confidence_breakdown.source_diversity.contribution * 100).toFixed(1)}%
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-t-lg h-40 flex items-end">
+                      <div
+                        className="w-3/4 mx-auto bg-blue-500 rounded-t-lg transition-all"
+                        style={{ height: `${(score.confidence_breakdown.source_diversity.contribution / score.confidence_breakdown.source_diversity.max_contribution) * 100}%` }}
+                      ></div>
+                    </div>
+                    <div className="text-xs font-medium text-gray-700 mt-2 text-center">
+                      Source Diversity
+                      {score.confidence_breakdown.source_diversity.source_types_count !== undefined && (
+                        <span className="block text-gray-500 font-normal">({score.confidence_breakdown.source_diversity.source_types_count})</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-1 text-center">
+                      W: {(score.confidence_breakdown.source_diversity.weight * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Negative Factors */}
-        {score.negative_factors && score.negative_factors.length > 0 && (
-          <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-red-700 mb-4">
-              ✗ Negative Factors
-            </h3>
-            <ul className="space-y-2">
-              {score.negative_factors.map((factor, index) => (
-                <li key={index} className="flex items-start text-sm text-gray-700">
-                  <span className="text-red-500 mr-2 mt-1">•</span>
-                  <span>{factor}</span>
-                </li>
-              ))}
-            </ul>
+      {/* Context Information - Show what was used for scoring */}
+      {(userCompany?.product_service || guestScoreData?.product_service || score.target_company_context) && (
+        <div className="mb-6">
+          <h3 className="text-xl font-semibold text-gray-900 mb-4 text-center">Scoring Context</h3>
+          <div className="flex justify-center">
+            <div className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Product/Service Context */}
+              {(userCompany?.product_service || guestScoreData?.product_service) && (
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-8 h-8 bg-blue-500 rounded-lg flex items-center justify-center">
+                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                      </svg>
+                    </div>
+                    <h4 className="text-base font-semibold text-gray-900">Product/Service</h4>
+                  </div>
+                  <p className="text-sm text-gray-700 leading-relaxed">
+                    {userCompany?.product_service || guestScoreData?.product_service}
+                  </p>
+                </div>
+              )}
+              
+              {/* Target Company Context */}
+              {score.target_company_context && (
+                <div className="bg-gradient-to-br from-purple-50 to-pink-50 border border-purple-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-8 h-8 bg-purple-500 rounded-lg flex items-center justify-center">
+                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                      </svg>
+                    </div>
+                    <h4 className="text-base font-semibold text-gray-900">Company Context</h4>
+                  </div>
+                  <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+                    {score.target_company_context}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Factors Section */}
+      {(score.positive_factors && score.positive_factors.length > 0) || (score.negative_factors && score.negative_factors.length > 0) ? (
+        <div className="mb-6">
+          <h3 className="text-xl font-semibold text-gray-900 mb-4 text-center">Key Factors</h3>
+          <div className="flex justify-center">
+            <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Positive Factors */}
+              {score.positive_factors && score.positive_factors.length > 0 && (
+                <div className="bg-gradient-to-br from-green-50 to-emerald-50 border-l-4 border-green-500 rounded-lg p-5 shadow-sm">
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center">
+                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
+                    </div>
+                    <h4 className="text-lg font-semibold text-green-800">Positive Factors</h4>
+                  </div>
+                  <ul className="space-y-3">
+                    {score.positive_factors.map((factor, index) => (
+                      <li key={index} className="flex items-start gap-3 text-sm text-gray-700">
+                        <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <span className="text-green-600 text-xs font-bold">{index + 1}</span>
+                        </div>
+                        <span className="flex-1 leading-relaxed">{factor}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Negative Factors */}
+              {score.negative_factors && score.negative_factors.length > 0 && (
+                <div className="bg-gradient-to-br from-red-50 to-rose-50 border-l-4 border-red-500 rounded-lg p-5 shadow-sm">
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center">
+                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </div>
+                    <h4 className="text-lg font-semibold text-red-800">Negative Factors</h4>
+                  </div>
+                  <ul className="space-y-3">
+                    {score.negative_factors.map((factor, index) => (
+                      <li key={index} className="flex items-start gap-3 text-sm text-gray-700">
+                        <div className="w-5 h-5 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <span className="text-red-600 text-xs font-bold">{index + 1}</span>
+                        </div>
+                        <span className="flex-1 leading-relaxed">{factor}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Reasoning Card */}
       {score.reasoning && (
@@ -411,6 +647,7 @@ export const Results: React.FC = () => {
           onRegenerate={handleRegenerate}
           onRefineAndRegenerate={handleRefineAndRegenerate}
           currentProductService={userCompany?.product_service || ''}
+          currentTargetCompanyContext={score?.target_company_context || ''}
           isRegenerating={regenerating}
           isRefining={refining}
         />
@@ -423,6 +660,7 @@ export const Results: React.FC = () => {
           onClose={() => setShowGuestRefineModal(false)}
           onRegenerate={handleGuestRegenerate}
           currentProductService={guestScoreData?.product_service || ''}
+          currentTargetCompanyContext={guestScoreData?.target_company_context || score?.target_company_context || ''}
           isRegenerating={regenerating}
         />
       )}

@@ -19,11 +19,17 @@ class ICPScoresApi extends ApiService {
     return this.request<any>(`/api/icp-scores/${scoreId}`);
   }
 
-  async regenerateICPScore(scoreId: number, productService?: string) {
-    const body = productService !== undefined ? { product_service: productService } : null;
+  async regenerateICPScore(scoreId: number, productService?: string, targetCompanyContext?: string) {
+    const body: any = {};
+    if (productService !== undefined) {
+      body.product_service = productService;
+    }
+    if (targetCompanyContext !== undefined) {
+      body.target_company_context = targetCompanyContext;
+    }
     return this.request(`/api/icp-scores/${scoreId}/regenerate`, {
       method: 'PUT',
-      body: body ? JSON.stringify(body) : undefined,
+      body: Object.keys(body).length > 0 ? JSON.stringify(body) : undefined,
     });
   }
 
@@ -71,6 +77,7 @@ class ICPScoresApi extends ApiService {
     user_company_name?: string;
     user_company_website?: string;
     product_service?: string;
+    target_company_context?: string;
   }) {
     return this.request('/api/icp-scores/guest/regenerate', {
       method: 'POST',
